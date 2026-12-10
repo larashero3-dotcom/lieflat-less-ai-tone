@@ -177,34 +177,41 @@ def isomorphic_hits(para, n):
 
 
 def paragraph_blocks(text):
-    """按空行切块并分类，返回 [(kind, block_text, first_line_no)]"""
+    """按空行切块并分类，返回 [(kind, block_text, first_line_no)]。
+    标题行单独成块，避免无空行时吞掉紧随其后的正文。"""
     blocks, cur, cur_kind, start = [], [], None, None
     in_fence = False
+
+    def flush():
+        nonlocal cur, cur_kind, start
+        if cur:
+            blocks.append((cur_kind or "prose", "\n".join(cur), start))
+            cur, cur_kind, start = [], None, None
+
     for no, line in enumerate(text.splitlines(), 1):
         if FENCE.match(line):
             in_fence = not in_fence
             cur.append(line)
             continue
         if not in_fence and not line.strip():
-            if cur:
-                blocks.append((cur_kind or "prose", "\n".join(cur), start))
-                cur, cur_kind, start = [], None, None
+            flush()
+            continue
+        if not in_fence and (HEADING.match(line) or
+                             (BOLD_LINE.match(line) and cur_kind is None)):
+            flush()
+            blocks.append(("heading", line, no))
             continue
         if not cur:
             start = no
         cur.append(line)
         if in_fence:
             cur_kind = cur_kind or "code"
-        elif HEADING.match(line):
-            cur_kind = "heading"
         elif QUOTE_LINE.match(line):
             cur_kind = cur_kind or "quote"
         elif TABLE_LINE.match(line):
             cur_kind = cur_kind or "table"
         elif LIST_LINE.match(line):
             cur_kind = cur_kind or "list"
-        elif BOLD_LINE.match(line) and cur_kind is None:
-            cur_kind = "heading"
     if cur:
         blocks.append((cur_kind or "prose", "\n".join(cur), start))
     return blocks
